@@ -1,14 +1,21 @@
 {
 	"authTokenUserInformation": {
-		"id": "data.id",
-		"name": "data.name",
-		"user_roles": "data.roles",
-		"organization_id": "data.organization_id",
-		"tenant_id": "data.tenant_id"
+		"userId": "data.id",
+		"userName": "data.name",
+		"firstName": "data.name",
+		"roles": "data.organizations[?code={{organization_id}}].roles",
+		"organization_id": "data.organization_codes[0]",
+		"organizations": "data.organizations",
+		"tenant_id": "data.tenant_code"
 	},
 	"userProfileKeysForDelete": {
-		"preserveAndMask": ["name"],
-		"fieldsToRemove": ["email", "phone"],
+		"preserveAndMask": [
+			"name"
+		],
+		"fieldsToRemove": [
+			"email",
+			"phone"
+		],
 		"defaultMaskedDataPlaceholder": "Deleted User",
 		"specificMaskedValues": {
 			"name": "User Deleted"
@@ -19,6 +26,6 @@
 			"apiEndPoint",
 			"apiLabelKey",
 			"apiValueKey"
-        	]
-    	}
+		]
+	}
 }

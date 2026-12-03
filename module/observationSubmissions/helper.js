@@ -594,6 +594,19 @@ module.exports = class ObservationSubmissionsHelper {
           orgId: tenantData.orgId,
         };
 
+        // A reassigned participant's earlier submissions live under the previous coach's observation of the same
+        // solution. Match on solution + entity so that history is listed under the current coach as well.
+        // With filterAnswerValue (e.g. group check-ins, recorded on the coach's entity and naming the participant in
+        // the answers) the participant is matched through the answers, so the coach's entity is not part of the query.
+        const observationDoc = await database.models.observations.findOne({ _id: observationId }, { solutionId: 1 }).lean();
+        if (observationDoc && observationDoc.solutionId) {
+          queryObject.solutionId = observationDoc.solutionId;
+          delete queryObject.observationId;
+          if (filterAnswerValue != null && String(filterAnswerValue).trim() !== '') {
+            delete queryObject.entityId;
+          }
+        }
+
         if (status != null && String(status).trim() !== '') {
           queryObject.status = String(status).trim();
         }

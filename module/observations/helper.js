@@ -2081,7 +2081,7 @@ module.exports = class ObservationsHelper {
           {
             _id: observationId,
           },
-          ['entities', 'entityType']
+          ['entities', 'entityType', 'solutionId']
         );
         if (!observationDocument[0]) {
           throw {
@@ -2126,10 +2126,17 @@ module.exports = class ObservationsHelper {
           for (let pointerToEntities = 0; pointerToEntities < entitiesData.length; pointerToEntities++) {
             let currentEntities = entitiesData[pointerToEntities];
 
-            let observationSubmissions = await observationSubmissionsHelper.observationSubmissionsDocument({
-              observationId: observationId,
-              entityId: currentEntities._id,
-            }, 'all', { createdAt: 1 });
+            // A participant keeps every submission when it is reassigned to another coach: those were created under
+            // the previous coach's observation of the same solution. Read them by solution + entity (not only by this
+            // coach's observationId) so the history stays visible under the new coach.
+            let submissionsQuery = observationDocument[0].solutionId
+              ? { solutionId: observationDocument[0].solutionId, entityId: currentEntities._id }
+              : { observationId: observationId, entityId: currentEntities._id };
+            let observationSubmissions = await observationSubmissionsHelper.observationSubmissionsDocument(
+              submissionsQuery,
+              'all',
+              { createdAt: 1 }
+            );
 
             let entity = {
               _id: currentEntities._id,
@@ -2138,10 +2145,22 @@ module.exports = class ObservationsHelper {
               submissionsCount: observationSubmissions.length > 0 ? observationSubmissions.length : 0,
             };
 
+            // The submission shown is this coach's own one when it has one (unchanged behaviour); a participant that
+            // came from another coach with no submission here yet shows its latest earlier submission instead.
+            const ownSubmissions = observationSubmissions.filter(
+              (submission) => String(submission.observationId) === String(observationId)
+            );
             if (showLatestSubmission) {
               const lastSubmission = observationSubmissions?.[observationSubmissions.length - 1];
               entity['submissionId'] = lastSubmission?._id || "";
               entity['status'] = lastSubmission?.status || "";
+            } else if (ownSubmissions.length == 1) {
+              entity['submissionId'] = ownSubmissions[0]._id;
+              entity['status'] = ownSubmissions[0].status;
+            } else if (ownSubmissions.length == 0 && observationSubmissions.length > 0) {
+              const lastSubmission = observationSubmissions[observationSubmissions.length - 1];
+              entity['submissionId'] = lastSubmission._id;
+              entity['status'] = lastSubmission.status;
             } else if (observationSubmissions.length == 1) {
               entity['submissionId'] = observationSubmissions[0]._id;
               entity['status'] = observationSubmissions[0].status;
