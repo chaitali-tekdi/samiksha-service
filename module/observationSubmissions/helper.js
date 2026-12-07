@@ -18,12 +18,24 @@ const solutionsQueries = require(DB_QUERY_BASE_PATH + '/solutions');
 const validateEntities = process.env.VALIDATE_ENTITIES ? process.env.VALIDATE_ENTITIES : 'OFF';
 const criteriaQuestionHelper = require(MODULES_BASE_PATH + '/criteriaQuestions/helper')
 const projectService = require(ROOT_PATH + '/generics/services/project')
+const { reassignSubmissionCreator } = require('./reassignSubmissionCreator');
 
 /**
  * ObservationSubmissionsHelper
  * @class
  */
 module.exports = class ObservationSubmissionsHelper {
+  /**
+   * Hand a reassigned participant's observations and submissions over from the source coach to the target coach.
+   * @method
+   * @name reassignSubmissionCreator
+   * @param {Object} params - { entityId, sourceCoachId, targetCoachId, tenantId, entityType }
+   * @returns {Promise<Object>} counts of what moved, and `remainingWithSource` (must be 0)
+   */
+  static async reassignSubmissionCreator(params) {
+    return reassignSubmissionCreator(database.models, params, ObjectId);
+  }
+
   /**
    * List of observation submissions
    * @method

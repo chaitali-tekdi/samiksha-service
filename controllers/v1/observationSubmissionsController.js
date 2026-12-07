@@ -1062,6 +1062,50 @@ module.exports = class ObservationSubmissions extends Abstract {
   }
 
   /**
+   * @api {post} /samiksha/v1/observationSubmissions/reassignSubmissionCreator
+   * @apiVersion 1.0.0
+   * @apiName ReassignSubmissionCreator
+   * @apiGroup Observation Submissions
+   * @apiHeader {String} internal-access-token Internal access token
+   * @apiParamExample {json} Request-Body:
+   * {
+   *   "entityId": "<participantId>",
+   *   "sourceCoachId": "<coach the participant moves from>",
+   *   "targetCoachId": "<coach the participant moves to>",
+   *   "tenantId": "<tenant>"
+   * }
+   * @apiUse successBody
+   * @apiUse errorBody
+   */
+
+  /**
+   * Hand a reassigned participant's observations and observation submissions over to the target coach.
+   * Existing records are updated (or the participant is merged into the target coach's observation of the same
+   * solution); the old coach no longer owns them afterwards.
+   * @method
+   * @name reassignSubmissionCreator
+   * @param {Object} req - request data.
+   * @returns {JSON} counts of what moved and `remainingWithSource`.
+   */
+  async reassignSubmissionCreator(req) {
+    return new Promise(async (resolve, reject) => {
+      try {
+        let result = await observationSubmissionsHelper.reassignSubmissionCreator(req.body);
+        return resolve({
+          message: 'Observation and submission creator reassigned successfully',
+          result: result,
+        });
+      } catch (error) {
+        return reject({
+          status: error.status || httpStatusCode.internal_server_error.status,
+          message: error.message || httpStatusCode.internal_server_error.message,
+          errorObject: error,
+        });
+      }
+    });
+  }
+
+  /**
   * @api {post} /assessment/api/v1/observationSubmissions/disable/:solutionId
   * @apiVersion 1.0.0
   * @apiName Disable Observation Submission Based on Solution Id 
