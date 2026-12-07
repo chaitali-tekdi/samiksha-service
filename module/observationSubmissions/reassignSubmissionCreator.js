@@ -69,7 +69,6 @@ async function reassignSubmissionCreator(models, params, ObjectId) {
   }
 
   const variants = idVariants(entityId, ObjectId);
-  const stored = variants[variants.length - 1]; // the form `observations.entities` keeps
   const summary = {
     entityId,
     sourceCoachId: source,
@@ -101,6 +100,8 @@ async function reassignSubmissionCreator(models, params, ObjectId) {
 
   for (const observation of observationIds.values()) {
     const observationId = observation._id;
+    // Keep the form the source observation stores the participant in (string or ObjectId); string when unknown
+    const stored = (observation.entities || []).find((e) => str(e) === entityId) ?? entityId;
     let targetObservationId = observationId;
 
     if (str(observation.createdBy) === source) {
