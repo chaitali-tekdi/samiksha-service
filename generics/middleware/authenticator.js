@@ -199,6 +199,7 @@ module.exports = async function (req, res, next) {
     'frameworks/delete/',
     'questions/delete/',
     'observationSubmissions/disable/',
+    'observationSubmissions/reassignSubmissionCreator',
     'programs/create',
     'programs/update',
     'observations/importFromFramework',
