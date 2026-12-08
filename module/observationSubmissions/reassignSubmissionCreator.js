@@ -18,9 +18,11 @@
  *         it is cloned from the source observation and holds just this participant.
  *  - submissions of the participant move to that observation and get createdBy = target. If the target observation
  *    already has submissions for the participant the moved ones are renumbered after them (the unique index is
- *    observationId + entityId + submissionNumber).
+ *    observationId + entityId + submissionNumber). observationInformation.createdBy is updated with createdBy.
  *
- * Safe to run again: once everything is moved nothing matches the source coach any more.
+ * All earlier coaches count, not only the source coach: the participant's records created by any coach other than the
+ * target are handed over (sourceCoachId is only validated / reported). Records created by the participant are kept.
+ * Safe to run again: once everything is moved nothing matches any other coach any more.
  * `models` is injected so the logic can be tested without a database.
  */
 
@@ -47,6 +49,7 @@ function idVariants(id, ObjectId) {
  * @param {Object} params
  * @param {String} params.entityId - participant id
  * @param {String} params.sourceCoachId
+ * @param {String} [params.participantUserId] - participant's user id; records created by this id are not handed over
  * @param {String} params.targetCoachId
  * @param {String} params.tenantId
  * @param {String} [params.entityType='participant']
@@ -60,6 +63,9 @@ async function reassignSubmissionCreator(models, params, ObjectId) {
   const target = str(params.targetCoachId);
   const tenantId = str(params.tenantId);
   const entityType = params.entityType || DEFAULT_ENTITY_TYPE;
+  // Every record of the participant goes to the target coach, whichever earlier coach created it. Only records the
+  // target already owns, and anything the participant created themself (user id), are left alone.
+  const notTarget = { $nin: [target, str(params.participantUserId)].filter(Boolean) };
 
   if (!entityId || !source || !target || !tenantId) {
     throw { status: 400, message: 'entityId, sourceCoachId, targetCoachId and tenantId are required' };
@@ -82,10 +88,10 @@ async function reassignSubmissionCreator(models, params, ObjectId) {
 
   // Observations the source coach holds for this participant, and the observations of their submissions
   const sourceObservations = await observations
-    .find({ createdBy: source, tenantId, entityType, entities: { $in: variants } })
+    .find({ createdBy: notTarget, tenantId, entityType, entities: { $in: variants } })
     .lean();
   const sourceSubmissions = await observationSubmissions
-    .find({ createdBy: source, tenantId, entityId, entityType }, { _id: 1, observationId: 1 })
+    .find({ createdBy: notTarget, tenantId, entityId, entityType }, { _id: 1, observationId: 1 })
     .lean();
 
   const observationIds = new Map();
@@ -104,7 +110,7 @@ async function reassignSubmissionCreator(models, params, ObjectId) {
     const stored = (observation.entities || []).find((e) => str(e) === entityId) ?? entityId;
     let targetObservationId = observationId;
 
-    if (str(observation.createdBy) === source) {
+    if (str(observation.createdBy) !== target) {
       const existing = await observations
         .findOne({
           createdBy: target,
@@ -137,7 +143,7 @@ async function reassignSubmissionCreator(models, params, ObjectId) {
 
     // Submissions of this participant in that observation that still belong to the source coach
     const submissions = await observationSubmissions
-      .find({ observationId, entityId, createdBy: source, tenantId })
+      .find({ observationId, entityId, createdBy: notTarget, tenantId })
       .sort({ submissionNumber: 1 })
       .lean();
     if (!submissions.length) continue;
@@ -155,6 +161,8 @@ async function reassignSubmissionCreator(models, params, ObjectId) {
 
     for (const submission of submissions) {
       const set = { createdBy: target };
+      // copy of the observation's owner kept inside the submission: only when the submission has it
+      if (submission.observationInformation) set['observationInformation.createdBy'] = target;
       if (moving) {
         set.observationId = targetObservationId;
         if (next > 0) {
@@ -170,16 +178,19 @@ async function reassignSubmissionCreator(models, params, ObjectId) {
   }
 
   // Submissions whose observation is gone or already the target's: only the owner needs to change
-  const stray = await observationSubmissions.updateMany(
-    { createdBy: source, tenantId, entityId, entityType },
-    { $set: { createdBy: target } }
+  const strayFilter = { createdBy: notTarget, tenantId, entityId, entityType };
+  const withInfo = await observationSubmissions.updateMany(
+    { ...strayFilter, observationInformation: { $exists: true } },
+    { $set: { createdBy: target, 'observationInformation.createdBy': target } }
   );
-  summary.submissionsUpdated += (stray && (stray.modifiedCount || stray.nModified)) || 0;
+  const withoutInfo = await observationSubmissions.updateMany(strayFilter, { $set: { createdBy: target } });
+  const modified = (r) => (r && (r.modifiedCount || r.nModified)) || 0;
+  summary.submissionsUpdated += modified(withInfo) + modified(withoutInfo);
 
-  // Verification: nothing of this participant may still be owned by the source coach
+  // Verification: nothing of this participant may still be owned by another coach
   summary.remainingWithSource = {
-    observations: await observations.countDocuments({ createdBy: source, tenantId, entityType, entities: { $in: variants } }),
-    observationSubmissions: await observationSubmissions.countDocuments({ createdBy: source, tenantId, entityId, entityType }),
+    observations: await observations.countDocuments({ createdBy: notTarget, tenantId, entityType, entities: { $in: variants } }),
+    observationSubmissions: await observationSubmissions.countDocuments({ createdBy: notTarget, tenantId, entityId, entityType }),
   };
   return summary;
 }
