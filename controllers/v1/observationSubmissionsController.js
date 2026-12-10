@@ -1069,9 +1069,11 @@ module.exports = class ObservationSubmissions extends Abstract {
    * @apiHeader {String} internal-access-token Internal access token
    * @apiParamExample {json} Request-Body:
    * {
-   *   "entityId": "<participantId>",
-   *   "sourceCoachId": "<coach the participant moves from>",
-   *   "targetCoachId": "<coach the participant moves to>",
+   *   "entityId": "<participant entity id>",
+   *   "entityType": "<entity type of the participant, e.g. participant>",
+   *   "userId": "<participant user id>",
+   *   "sourceId": "<coach the participant moves from>",
+   *   "targetId": "<coach the participant moves to>",
    *   "tenantId": "<tenant>"
    * }
    * @apiUse successBody
